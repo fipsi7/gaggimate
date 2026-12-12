@@ -22,7 +22,8 @@ class SdlDriver : public Driver {
     // Driven from the simulator main loop (main thread).
     void pumpAndRender(); // poll SDL events + present the LVGL framebuffer
     bool shouldQuit() const;
-    void screenshot(const char *path); // writes a BMP of the current frame
+    void screenshot(const char *path);           // writes a BMP of the current frame
+    void setPointer(int x, int y, bool pressed); // scripted touch (--script), same path as the mouse
 
   private:
     static SdlDriver *instance;
@@ -34,3 +35,7 @@ class SdlDriver : public Driver {
 // t = press the scale's tare button. The firmware's own tare requests zero it the same way.
 extern float g_simScaleTarget;
 extern float g_simScaleOffset; // weight on the scale at the last tare
+
+// Stores the display rotation offset like the web UI does and applies it at once
+// (the UI would only pick the setting up at its next rerender).
+void simSetDisplayRotation(int degrees);

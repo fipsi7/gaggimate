@@ -44,14 +44,6 @@ static void disp_flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *co
     lv_disp_flush_ready(drv);
 }
 
-// Stores the display rotation offset like the web UI does and applies it at once
-// (the UI would only pick the setting up at its next rerender).
-static void setDisplayRotation(int degrees) {
-    Settings &settings = controller.getSettings();
-    settings.setDisplayRotationOffset(degrees);
-    DisplayRotation::setAngle(settings.getDisplayRotationOffset());
-}
-
 static void mouse_read(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     (void)drv;
     data->point.x = s_mouseX;
@@ -155,11 +147,11 @@ void SdlDriver::pumpAndRender() {
                 case SDLK_LEFT: // display rotation offset: arrows ±1°, Shift+arrows ±10°, r resets
                 case SDLK_RIGHT: {
                     const int step = (e.key.keysym.mod & KMOD_SHIFT) ? 10 : 1;
-                    setDisplayRotation(DisplayRotation::getAngle() + (e.key.keysym.sym == SDLK_RIGHT ? step : -step));
+                    simSetDisplayRotation(DisplayRotation::getAngle() + (e.key.keysym.sym == SDLK_RIGHT ? step : -step));
                     break;
                 }
                 case SDLK_r:
-                    setDisplayRotation(0);
+                    simSetDisplayRotation(0);
                     break;
                 default:
                     break;
@@ -179,9 +171,21 @@ void SdlDriver::pumpAndRender() {
     SDL_RenderPresent(s_renderer);
 }
 
+void simSetDisplayRotation(int degrees) {
+    Settings &settings = controller.getSettings();
+    settings.setDisplayRotationOffset(degrees);
+    DisplayRotation::setAngle(settings.getDisplayRotationOffset());
+}
+
 bool SdlDriver::installSDCard() { return SD_MMC.begin("/sdcard", true, false); }
 
 bool SdlDriver::shouldQuit() const { return s_quit; }
+
+void SdlDriver::setPointer(int x, int y, bool pressed) {
+    s_mouseX = x;
+    s_mouseY = y;
+    s_mousePressed = pressed;
+}
 
 void SdlDriver::screenshot(const char *path) {
     SDL_SetRenderDrawColor(s_renderer, BEZEL_R, BEZEL_G, BEZEL_B, 0xFF);

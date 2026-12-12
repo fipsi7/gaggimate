@@ -5,24 +5,136 @@
 #include "ESPAsyncWebServer.h"
 #include "SdlDriver.h"
 #include <Arduino.h>
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <display/core/Controller.h>
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/ui/default/DefaultUI.h>
+#include <display/ui/utils/DisplayRotation.h>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 // The generated UI event handlers reference this global (see main.h on device).
 Controller controller;
+
+// Redraws the whole active screen n times and prints the redraw time statistics.
+static void benchRedraw(int n) {
+    if (n <= 0)
+        return;
+    std::vector<double> ms;
+    ms.reserve(n);
+    for (int i = 0; i < n; i++) {
+        const auto t0 = std::chrono::steady_clock::now();
+        lv_obj_invalidate(lv_scr_act());
+        lv_refr_now(nullptr);
+        ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::sort(ms.begin(), ms.end());
+    printf("bench angle=%d n=%d median=%.2fms p95=%.2fms max=%.2fms\n", DisplayRotation::getAngle(), n, ms[ms.size() / 2],
+           ms[ms.size() * 95 / 100], ms.back());
+}
+
+// `--script <file>`: one command per line, run in order from the main loop, so UI tests are repeatable.
+//   wait <ms> | down <x> <y> | move <x> <y> | up | tap <x> <y> | angle <deg> | shot <file.bmp> | bench <n> | quit
+// Coordinates are physical panel pixels, i.e. what the touch controller reports. '#' starts a comment.
+class SimScript {
+  public:
+    bool load(const char *path) {
+        std::ifstream in(path);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#')
+                continue;
+            std::istringstream ss(line);
+            std::string cmd, pos;
+            ss >> cmd;
+            if (cmd == "tap") { // a short press: down, hold, up
+                std::getline(ss, pos);
+                lines.push_back("down" + pos);
+                lines.push_back("wait " + std::to_string(TAP_HOLD_MS));
+                lines.push_back("up");
+            } else {
+                lines.push_back(line);
+            }
+        }
+        return in.eof();
+    }
+
+    // Runs every command that is due. Returns false once the script asked to quit or has run out.
+    bool step(SdlDriver *drv) {
+        while (!quit && next < lines.size() && millis() >= waitUntil)
+            execute(lines[next++], drv);
+        return !quit && (next < lines.size() || millis() < waitUntil);
+    }
+
+  private:
+    static constexpr unsigned long TAP_HOLD_MS = 120;
+
+    void execute(const std::string &line, SdlDriver *drv) {
+        std::istringstream ss(line);
+        std::string cmd;
+        ss >> cmd;
+        if (cmd == "wait") {
+            unsigned long ms = 0;
+            ss >> ms;
+            waitUntil = millis() + ms;
+        } else if (cmd == "down" || cmd == "move") {
+            ss >> x >> y;
+            pressed = pressed || cmd == "down";
+            drv->setPointer(x, y, pressed);
+        } else if (cmd == "up") {
+            pressed = false;
+            drv->setPointer(x, y, false);
+        } else if (cmd == "angle") {
+            int degrees = 0;
+            ss >> degrees;
+            simSetDisplayRotation(degrees);
+        } else if (cmd == "shot") {
+            std::string path;
+            ss >> path;
+            drv->screenshot(path.c_str());
+        } else if (cmd == "bench") {
+            int n = 0;
+            ss >> n;
+            benchRedraw(n);
+        } else if (cmd == "quit") {
+            quit = true;
+        } else {
+            fprintf(stderr, "sim script: unknown command '%s'\n", line.c_str());
+        }
+    }
+
+    std::vector<std::string> lines;
+    size_t next = 0;
+    unsigned long waitUntil = 0;
+    int x = 0;
+    int y = 0;
+    bool pressed = false;
+    bool quit = false;
+};
 
 int main(int argc, char **argv) {
     // Optional: `--screenshot <path> [delayMs]` renders for a bit, saves a BMP, exits.
     const char *shotPath = nullptr;
     unsigned long shotDelayMs = 4000;
     bool apMode = false; // `--ap`: no Wi-Fi credentials, so setupWifi() falls back to the access point
+    SimScript script;
+    bool scripted = false;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--ap") == 0)
             apMode = true;
+        if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
+            scripted = true;
+            if (!script.load(argv[++i])) {
+                fprintf(stderr, "cannot read script %s\n", argv[i]);
+                return 1;
+            }
+        }
         if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             shotPath = argv[++i];
             if (i + 1 < argc)
@@ -104,6 +216,8 @@ int main(int argc, char **argv) {
         }
 
         drv->pumpAndRender();
+        if (scripted && !script.step(drv))
+            break;
 
         if (shotPath && !shotTaken && millis() - start >= shotDelayMs) {
             drv->screenshot(shotPath);
