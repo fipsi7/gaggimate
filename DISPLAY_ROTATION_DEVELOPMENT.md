@@ -46,12 +46,12 @@ Rejected or unnecessary, in fallback order: a dedicated root container (screens 
 ## Commits
 
 ```
-bb55da88 feat(display): Rotate the UI by a configurable offset (#1066)
-c5c05394 fix(display): Read swipe directions in the rotated UI's frame (#1066)
-fe370061 feat(sim): Rotation keys, scripted input and a redraw benchmark (#1066)
+5445fbc8 feat(display): Rotate the UI by a configurable offset (#1066)
+5763d0a7 fix(display): Read swipe directions in the rotated UI's frame (#1066)
+63447f0f feat(sim): Arrow keys change the display rotation offset (#1066)
 ```
 
-Pushed to `origin` (github.com/fipsi7/gaggimate) as `feat/display-tilt-offset-1066`, the future PR branch. The proof of concept (hardcoded 5°), the fixes to it and a later cleanup were folded into these three commits. Each one builds. This dev-only commit (GOALS.md and these logs) lives on the local `dev/display-rotation-1066` branch. Screenshots and other test output aren't kept in git.
+Pushed to `origin` (github.com/fipsi7/gaggimate) as `feat/display-tilt-offset-1066`, the future PR branch. The proof of concept (hardcoded 5°), the fixes to it and a later cleanup were folded into these three commits. Each one builds. The simulator's `--script` mode and `bench` command, GOALS.md, these logs and `scripts/dev/sim-rotation-check.py` are dev-only commits on the local `dev/display-rotation-1066` branch. Screenshots and other test output aren't kept in git.
 
 ## Build and test commands
 
@@ -62,11 +62,13 @@ scripts/build_webui.sh                     # embeds the web UI (needed for the s
 git fetch --no-write-fetch-head https://github.com/jniebuhr/gaggimate 'refs/tags/v*:refs/tags/v*'  # else the version string is empty
 pio run -e display-sim && pio run -e display && pio run -e display-headless && pio run -e controller
 pio test -e native
-# Simulator UI tests: run from an empty directory for fresh state (sim_data/ is relative to the cwd)
+# Rotation regression in the simulator (~8 min; exit code 1 on failure; system python3 with Pillow):
+/usr/bin/python3 scripts/dev/sim-rotation-check.py --out /tmp/gm-rotation   # --only taps,gestures,setting,tour
+# Ad-hoc simulator UI tests: run from an empty directory for fresh state (sim_data/ is relative to the cwd)
 .pio/build/display-sim/program --script my-test.txt     # commands: see the comment above SimScript in sim/main.cpp
 ```
 
-To skip the welcome screen in a test state, set `"setup_ok":"1"` in `sim_data/nvs/controller.json`.
+`sim-rotation-check.py` checks taps at 45°, swipes at seven angles (including a negative check), the API clamp and persistence, and writes a screen tour for review. Mutation check: with the swipe fix disabled it fails at 60, 90, 180, −90 and −135°, as measured by hand. To skip the welcome screen in a test state, set `"setup_ok":"1"` in `sim_data/nvs/controller.json`.
 
 ## Results (simulator)
 
