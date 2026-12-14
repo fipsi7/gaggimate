@@ -1,19 +1,19 @@
 # Hardware validation: display rotation offset (#1066)
 
-Target: the developer's GaggiMate Classic (Standard), circular touchscreen. **No hardware tests have been run yet.** Simulator results don't count as hardware validation.
+Target: the developer's GaggiMate Classic (Standard), circular touchscreen. **Backup taken 2026-12-14; no firmware flashed yet.** Simulator results don't count as hardware validation.
 
 ## Device record (to be filled from the machine)
 
 | Item | Value | Source |
 |---|---|---|
-| Display board / panel | _not yet verified_ (expected LilyGo T-RGB, 480×480, ESP32-S3, 16 MB flash, 8 MB PSRAM) | System & Updates, `esptool flash_id` |
-| Installed display version | _unknown_ | System & Updates |
+| Display board / panel | ESP32-S3 (QFN56) rev v0.2, 8 MB embedded PSRAM, 16 MB flash (ef/4018), USB-Serial/JTAG; consistent with LilyGo T-RGB | `esptool flash_id` 2026-12-14 |
+| Installed display version | v1.10.0 (official; Arduino core 2.0.17, IDF v4.4.7) | strings in app0 |
 | Installed controller version | _unknown_ | System & Updates |
 | Hardware string | _unknown_ | System & Updates |
 | OTA channel | _unknown_ | System & Updates |
-| Partition table matches `OTA_DEPLOYMENT.md` | _unknown_ | backup `partitions.bin` |
-| Active slot before the experiment | _unknown_ | backup `otadata` |
-| Full backup SHA-256 | _n/a_ | `sha256sum` |
+| Partition table matches `OTA_DEPLOYMENT.md` | Yes | backup `partitions.bin` |
+| Active slot before the experiment | app0 (otadata seq 1); app1 empty, never updated over the air | backup `otadata` |
+| Full backup SHA-256 | `17abc69c…6c51db` (`~/gaggimate-backup/README.txt`); verified per region, only NVS changed after reboot | `sha256sum`, `esptool verify_flash` |
 | Experimental image | version, commit, build time, SHA-256: _n/a_ | `git describe`, `sha256sum` |
 
 ## Acceptance matrix
