@@ -100,3 +100,21 @@ Any non-zero angle costs about 2.4–2.8× the 0° redraw, independent of the an
 - **Performance:** on the ESP32-S3 the software rotation of a full 480×480 layer may be noticeably slow. Brew graph and gauge animations need on-device frame-time measurements before this can ship.
 - Text and images are resampled when rotated. That's slightly softer than at 0° and expected.
 - Simulator-only: the corners outside the circle show the display background behind the rotated square. They're masked like the bezel, so not a defect.
+
+## Experiment: rotation at the display flush (`exp/display-rotation-flush`)
+
+Prompted by `ROTATION_OPTIMIZATION.md` (reported lag with LVGL object transforms). Replaces decisions 1, 2, 3 and 5:
+
+- LVGL renders the UI unrotated, exactly as at 0°. `DisplayRotation::flush()` sits in the display's flush callback (`LV_Helper.cpp`, sim `SdlDriver.cpp`). It copies each flushed area into a persistent unrotated frame. On the last flush of a refresh it maps the rotated outline of each redrawn area (`inv_areas` of `_lv_refr_get_disp_refreshing()`) back to that frame, nearest neighbour in Q16 fixed point, and pushes the result. Direct-mode drivers (AMOLED) already hold the whole frame in LVGL's buffer and get the full rotated frame.
+- `DisplayRotation::toLogical()` rotates touch points back in the touch read callback, so LVGL's hit-testing, scrolling and gestures all work in the UI frame. `gestureDir()`, the theme hook and `init()` are gone, `actions.cpp` is back to upstream.
+- Memory: two 450 KiB PSRAM buffers (frame and output), allocated when the angle becomes non-zero, freed at 0°. No per-frame allocation. If allocation fails, the UI stays unrotated (LV_LOG_WARN).
+- Angle change: full redraw, since rotating needs a complete frame.
+
+Results (simulator): `sim-rotation-check.py` passes (taps, gestures 0…±180°, setting, tour at 0/±5/45° visually correct). A/B full-redraw bench, same machine, median ms:
+
+| Screen | 0° old/new | 1° old/new | 5° old/new | 45° old/new | 90° old/new |
+|---|---|---|---|---|---|
+| Standby | 1.02 / 1.06 | 2.66 / 1.42 | 2.70 / 1.43 | 2.70 / 1.43 | 2.64 / 1.41 |
+| Brewing | 1.34 / 1.34 | 3.17 / 2.23 | 3.20 / 2.00 | 3.15 / 1.93 | 3.08 / 1.77 |
+
+Rotation overhead drops from about +1.7 ms to +0.4–0.9 ms. Builds display, display-headless, display-sim pass; `pio test -e native` 76 passed, 7 skipped. Nearest neighbour: text edges are slightly jagged at odd angles, readable. On the ESP32 the hot loop reads PSRAM at scattered addresses; device frame times are still open.
