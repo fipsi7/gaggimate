@@ -118,3 +118,19 @@ Results (simulator): `sim-rotation-check.py` passes (taps, gestures 0…±180°,
 | Brewing | 1.34 / 1.34 | 3.17 / 2.23 | 3.20 / 2.00 | 3.15 / 1.93 | 3.08 / 1.77 |
 
 Rotation overhead drops from about +1.7 ms to +0.4–0.9 ms. Builds display, display-headless, display-sim pass; `pio test -e native` 76 passed, 7 skipped. Nearest neighbour: text edges are slightly jagged at odd angles, readable. On the ESP32 the hot loop reads PSRAM at scattered addresses; device frame times are still open.
+
+## Hardware measurements and the direct-mode backend (2026-12-14)
+
+Device: T-RGB display (ESP32-S3 rev v0.2, 240 MHz, 8 MB PSRAM), GaggiMate Pro Rev 1.1 controller v1.10.0. Test firmware in app1, official v1.10.0 kept in app0 (`OTA_DEPLOYMENT.md`, backup in `~/gaggimate-backup/`). Measurement code: branch `exp/hw-measure` (LVGL `monitor_cb` + flush timing + heap, logged over USB serial every 10 s; on-device loop benchmark `DisplayRotationBench.cpp`).
+
+| Full-screen redraw, time to send to the panel | 0° | 5° | 45° |
+|---|---|---|---|
+| Separate frame copy + full output buffer | ~30 ms | 91 ms | ~90 ms |
+| 16-row stripes in internal RAM (rejected) | 25–34 ms | 83–85 ms | 86–87 ms |
+| Direct mode + -O2 loop (PR) | 30 ms | 69–71 ms | 71 ms |
+
+- On-device loop benchmark, full 480×480 frame PSRAM → PSRAM: `memcpy` 23.1 ms; current loop 33 ms; -O2 28–29 ms; -O2 without range check: same; row runs 27–29 ms but 42 ms at 45°. All variants pixel-identical. **The rotation is PSRAM-bandwidth bound**, so the lever is removing passes, not tuning the loop.
+- Rejected: stripes (−6 %, but 15 KB internal RAM; the largest internal block fell to 24.5 KB). Row runs (worse at steep angles).
+- Kept: direct mode while rotated removes the frame copy (one PSRAM pass, 450 KiB) and -O2 on the loop. Overhead per full screen ~60 → ~40 ms; small updates ~370 → ~200 ns per changed pixel. Hands-on at 10°: "feels better".
+- Possible next step, not in the PR: render straight into the panel framebuffer (removes the driver's copy, ~23 ms per full screen). IDF 4.4 has no API for the RGB panel's framebuffer address.
+- Side notes: opening the USB serial port resets the board (USB-Serial/JTAG). One boot fell back to the setup hotspot after the router needed two auth attempts (STA connected 0.8 s after the 14 s setup timeout); unrelated to the rotation, the next boot at the same angle joined normally.
