@@ -1,6 +1,6 @@
 # Hardware validation: display rotation offset (#1066)
 
-Target: the developer's GaggiMate Classic (Standard), circular touchscreen. **Backup taken and test firmware in app1 since 2026-12-14; official v1.10.0 kept in app0.** Simulator results don't count as hardware validation.
+Target: the developer's GaggiMate Classic (Standard), circular touchscreen. **Hardware validation finished 2026-12-14.** Clean PR build `v1.10.0-15-g0e7b628c` in app1, official v1.10.0 kept in app0. Simulator results don't count as hardware validation.
 
 ## Device record (to be filled from the machine)
 
@@ -42,3 +42,23 @@ Target: the developer's GaggiMate Classic (Standard), circular touchscreen. **Ba
 5. Reboot: the angle is kept and the settings are intact.
 6. Water-only functional checks (as available on the Standard): heat-up, brew start/stop and timer, flush, steam, hot water, physical switches, scale (if paired).
 7. Restore the official firmware (`OTA_DEPLOYMENT.md` D1) and confirm the controller reconnects.
+
+## Results (2026-12-14)
+
+- Rendering at 0°, 5°, 10°, 45°: correct. Touch and swipes at 10°: work (hands-on).
+- Timings: see `DISPLAY_ROTATION_DEVELOPMENT.md` (full screen 30 ms at 0° → 67–71 ms rotated; small updates 2.3 → 3.2 ms).
+- Memory while rotated: one 450 KiB PSRAM buffer; internal RAM unchanged (~67 KB free).
+- Restart test, clean PR build, 0°/10° alternating (+ extra restarts after hotspot fallbacks):
+
+| Run | Angle | Rejected Wi-Fi logins | IP after | Hotspot |
+|---|---|---|---|---|
+| 1 | 0° | 0 | 7.6 s | no |
+| 2 | 10° | 2 | — | yes |
+| extra | 10° | 0 | 7.7 s | no |
+| 3 | 0° | 2 | 14.2 s | no |
+| 4 | 10° | 2 | 14.2 s | no |
+| 5 | 0° | 2 | — | yes |
+| extra | 0° | 0 | 7.7 s | no |
+| 6 | 10° | 2 | 14.2 s | no |
+
+  The rotation makes no difference. Pattern: restarts right after a normal session get `AUTH_EXPIRE` twice (the router likely still holds the old association, since the display resets without deauthenticating); restarts after a hotspot fallback connect at once. Upstream behaviour (14 s Wi-Fi timeout, then hotspot), not part of this PR.
